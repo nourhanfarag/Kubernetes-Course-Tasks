@@ -106,3 +106,64 @@ Private keys, certificates, kubeconfig files, database backups and real credenti
 - [Session 3 Learning Resources](https://github.com/MLOpsMENACommunity/Kubernetes-Course-Tasks/tree/master/resource/session-3)
 
 The application and MySQL source implementations are based on the official instructor-provided Task 3 source files.
+
+## Developer Authentication — Kubernetes Client Certificate
+
+### Objective
+
+Create a dedicated Kubernetes developer identity using X.509 client certificate authentication, separate from the existing Minikube administrator identity.
+
+### Developer Identity
+
+| Attribute | Value |
+|---|---|
+| Username (CN) | dev-user |
+| Organization (O) | webapp-devs |
+| Authentication method | X.509 client certificate |
+| Key algorithm | RSA 2048-bit |
+| Certificate signer | kubernetes.io/kube-apiserver-client |
+| Certificate issuer | minikubeCA |
+| Certificate validity | December 18, 2026 – December 18, 2027 |
+
+### Implementation
+
+1. Generated an RSA private key using OpenSSL.
+2. Generated a PKCS#10 Certificate Signing Request with the required username and organization.
+3. Verified the CSR signature and public key fingerprint.
+4. Created the Kubernetes CertificateSigningRequest manifest.
+5. Validated the manifest using a server-side dry run.
+6. Submitted and approved the CSR using the Minikube administrator context.
+7. Extracted the signed certificate from the Kubernetes API.
+8. Verified certificate trust, client authentication purpose, and private key consistency.
+9. Successfully authenticated to the Kubernetes API server using the developer credentials.
+
+### Verification Results
+
+| Test | Result |
+|---|---|
+| CSR signature validation | Passed |
+| CSR approval and issuance | Approved,Issued |
+| Certificate trust verification | Passed |
+| Private key and certificate matching | Passed |
+| Credential file permissions | 600 |
+| Authenticated username | dev-user |
+| Authenticated groups | webapp-devs, system:authenticated |
+
+### Security Considerations
+
+- Private credentials are stored outside the Git repository.
+- Private credential directories use permission 700.
+- Private credential files use permission 600.
+- The public CSR manifest is retained in the repository for documentation.
+- The developer identity does not belong to the system:masters group.
+- The administrator kubeconfig remains unchanged.
+- Authentication has been verified independently of administrator credentials.
+- Application-specific authorization will be configured using RBAC in the next phase.
+
+### Evidence
+
+![Developer certificate approval and issuance](screenshots/02-csr-approved.png)
+
+### Status
+
+Developer certificate authentication is complete. RBAC authorization and the dedicated developer kubeconfig are pending.
