@@ -303,3 +303,132 @@ All existing Task 2 Pods remained Running and Ready, and the existing PV and PVC
 Developer authentication, RBAC authorization and dedicated kubeconfig configuration are complete.
 
 All 30 authorization tests passed. The developer identity is ready for the subsequent application deployment workflow, subject to Helm and application integration verification.
+
+## Application Configuration and Persistent Storage
+
+### Overview
+
+Task 3 introduces separate MySQL read and write endpoints, replication credentials, and independent data directories for three MySQL instances.
+
+The application configuration and storage manifests were prepared and validated locally before Helm integration. No Task 3 application resources were applied during this phase.
+
+### Configuration Manifests
+
+| File | Resource | Purpose |
+|---|---|---|
+| `manifests/01-webapp-config.yaml` | ConfigMap | Non-sensitive application configuration |
+| `manifests/02-mysql-secret.example.yaml` | Secret example | Documents required credential keys |
+| `manifests/03-mysql-pv.yaml` | PersistentVolume | Defines node-local persistent storage |
+| `manifests/04-mysql-pvc.yaml` | PersistentVolumeClaim | Requests and binds persistent storage |
+
+### Application ConfigMap
+
+The `webapp-config` ConfigMap was updated to support separate database read and write endpoints.
+
+| Configuration key | Value |
+|---|---|
+| APP_TITLE | hello in MLOPS MENA COMMUNITY |
+| APP_ENV | dev |
+| MYSQL_WRITE_HOST | mysql-write |
+| MYSQL_READ_HOST | mysql-read |
+| MYSQL_PORT | 3306 |
+| MYSQL_DATABASE | webapp |
+
+The legacy `MYSQL_HOST` key was removed because the Task 3 FastAPI application uses separate read and write database hosts.
+
+The application will consume the ConfigMap through `envFrom`.
+
+### Secret Management
+
+The `mysql-secret` resource requires four credential keys:
+
+| Secret key | Purpose |
+|---|---|
+| root-password | MySQL administrative authentication |
+| app-user | Application database username |
+| app-password | Application database authentication |
+| replication-password | MySQL replication authentication |
+
+The three existing Task 2 credential values were preserved, and the replication password was added according to the assignment requirements.
+
+Security precautions:
+
+- The public repository contains only an example Secret manifest with placeholder values.
+- Actual credentials are stored outside the repository in a private local workspace.
+- The private Secret file has permissions `600`.
+- Credential values were not printed during validation.
+- Git ignore protection was verified for actual Secret filenames.
+- Base64 encoding is not treated as encryption.
+
+The example Secret manifest must not be deployed with placeholder values.
+
+### Persistent Storage Configuration
+
+The PersistentVolume and PersistentVolumeClaim definitions were reused from Task 2, as required by the assignment.
+
+| Property | Configuration |
+|---|---|
+| PersistentVolume | mysql-pv |
+| PersistentVolumeClaim | mysql-pvc |
+| PVC namespace | webapp-stack |
+| Advertised capacity | 2Gi |
+| Requested capacity | 2Gi |
+| Access mode | ReadWriteOnce |
+| Volume mode | Filesystem |
+| StorageClass | manual |
+| Reclaim policy | Retain |
+| Storage type | hostPath |
+| Physical storage path | /data/webapp-mysql |
+| Storage node | minikube-m02 |
+
+The PVC explicitly references `mysql-pv` through `volumeName`.
+
+### Planned MySQL Directory Isolation
+
+All three MySQL instances will consume the same PVC while mounting independent data directories.
+
+| MySQL instance | Mount configuration | Physical directory |
+|---|---|---|
+| Source | `subPath: write` | `/data/webapp-mysql/write` |
+| Read replica | `subPathExpr: read/$(POD_NAME)` | `/data/webapp-mysql/read/<pod-name>` |
+
+The source uses a fixed data directory, while each read replica uses a directory derived from its Pod name.
+
+The PV node affinity restricts the MySQL workloads to `minikube-m02`.
+
+### Validation Results
+
+All prepared manifests passed client-side Kubernetes validation.
+
+The PV and PVC manifests were also compared against their Task 2 equivalents and confirmed to be identical.
+
+Additional automated compatibility checks produced the following results:
+
+| Validation category | Passed | Failed |
+|---|---:|---:|
+| Namespace compatibility | 2 | 0 |
+| Storage compatibility | 8 | 0 |
+| Application configuration | 5 | 0 |
+| Secret compatibility | 2 | 0 |
+| Existing credential preservation | 3 | 0 |
+| **Total** | **20** | **0** |
+
+All cross-resource compatibility and credential preservation checks passed.
+
+### Engineering Limitations
+
+- The shared hostPath volume is tied to a single Kubernetes node.
+- The architecture provides replication and read scaling but does not provide node-level high availability.
+- The advertised 2Gi hostPath capacity does not enforce a filesystem quota.
+- Deployment-based read replicas may create new data directories when replacement Pods receive new names.
+- Node memory availability must be monitored when running all three MySQL instances.
+- The Retain reclaim policy does not replace a database backup.
+- Static validation does not establish successful runtime storage mounting or replication.
+
+### Phase Status
+
+Configuration and persistent storage preparation is complete.
+
+The existing Task 2 application and database storage were not modified during this phase. The database backup restoration test remains pending and must be completed before destructive migration.
+
+The prepared manifests will be integrated into the Helm chart during the deployment phase.
