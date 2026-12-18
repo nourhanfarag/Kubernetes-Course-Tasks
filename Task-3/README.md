@@ -167,3 +167,139 @@ Create a dedicated Kubernetes developer identity using X.509 client certificate 
 ### Status
 
 Developer certificate authentication is complete. RBAC authorization and the dedicated developer kubeconfig are pending.
+
+## Developer Authorization — Kubernetes RBAC and Kubeconfig
+
+### Objective
+
+Configure a dedicated developer identity with the permissions required to manage the Task 3 application using Kubernetes and Helm, without granting unrestricted administrator access.
+
+### RBAC Architecture
+
+The authenticated `dev-user` identity receives permissions through two independent RBAC bindings.
+
+| Resource | Name | Scope |
+|---|---|---|
+| Role | `webapp-developer` | `webapp-stack` |
+| RoleBinding | `webapp-developer-binding` | `webapp-stack` |
+| ClusterRole | `pv-manager` | Cluster-wide |
+| ClusterRoleBinding | `pv-manager-binding` | Cluster-wide |
+
+Both bindings reference the individual `dev-user` identity.
+
+### Namespaced Permissions
+
+The `webapp-developer` Role defines the following permissions within the `webapp-stack` namespace:
+
+| API Group | Resources | Permissions |
+|---|---|---|
+| Core | Pods, Services, ConfigMaps, Secrets, PVCs | All |
+| apps | Deployments, ReplicaSets | All |
+| networking.k8s.io | NetworkPolicies, Ingresses | All |
+| Core | pods/log | get |
+| Core | pods/exec, pods/attach, pods/portforward | get, create |
+| Core | Events, Endpoints | get, list, watch |
+
+### Cluster-Level Permissions
+
+The `pv-manager` ClusterRole grants all verbs for PersistentVolumes.
+
+PersistentVolumes are cluster-scoped resources and cannot be managed through a namespaced Role alone. These permissions allow the developer to manage the PersistentVolume required by the application Helm chart.
+
+### RBAC Manifests
+
+The authorization configuration is maintained in the following files:
+
+- `rbac/role.yaml`
+- `rbac/rolebinding.yaml`
+- `rbac/clusterrole.yaml`
+- `rbac/clusterrolebinding.yaml`
+
+The manifests were applied using the existing Minikube administrator identity. Both bindings were verified to reference the correct roles and developer identity.
+
+### Dedicated Developer Kubeconfig
+
+A separate kubeconfig was generated using the client certificate and private key issued during the authentication phase.
+
+| Configuration | Value |
+|---|---|
+| Cluster | `k8s-lab` |
+| User | `dev-user` |
+| Context | `dev-user@k8s-lab` |
+| Default namespace | `webapp-stack` |
+| Authentication | X.509 client certificate |
+| Credential storage | Embedded |
+| File permissions | `600` |
+
+The developer kubeconfig is stored outside the Git repository:
+
+`~/kubernetes-task3-private/kubeconfig/dev-user.kubeconfig`
+
+The existing administrator context remains `minikube`.
+
+Developer commands explicitly select the dedicated kubeconfig:
+
+```bash
+DEV_KUBECONFIG="$HOME/kubernetes-task3-private/kubeconfig/dev-user.kubeconfig"
+
+kubectl --kubeconfig="$DEV_KUBECONFIG" get pods
+```
+
+### Authorization Verification
+
+Authorization was tested using the actual developer kubeconfig and `kubectl auth can-i`.
+
+| Test Category | Passed | Failed |
+|---|---:|---:|
+| Positive authorization tests | 20 | 0 |
+| Negative authorization tests | 10 | 0 |
+| Total | 30 | 0 |
+
+The positive tests confirmed permissions for application management, configuration, networking, storage, logs and container interaction.
+
+The negative tests confirmed that the developer cannot directly perform the tested unauthorized operations, including:
+
+- Listing cluster Nodes.
+- Creating Roles, RoleBindings, ClusterRoles or ClusterRoleBindings.
+- Creating Deployments in the default namespace.
+- Reading Secrets in the kube-system namespace.
+- Deleting namespaces.
+- Deleting application Events.
+- Creating CertificateSigningRequests.
+
+### Functional Verification
+
+Actual read-only Kubernetes commands were executed using the developer identity.
+
+| Verification | Result |
+|---|---|
+| List application Deployments | Passed |
+| List application Pods | Passed |
+| List application Services | Passed |
+| List PersistentVolumeClaims | Passed |
+| Read the existing PersistentVolume | Passed |
+| Attempt to list Nodes | Forbidden — expected |
+
+All existing Task 2 Pods remained Running and Ready, and the existing PV and PVC remained Bound.
+
+### Security Considerations
+
+- The administrator and developer kubeconfigs are maintained separately.
+- Private keys, client certificates and the developer kubeconfig are stored outside the Git repository.
+- The developer kubeconfig is protected with file permissions of `600`.
+- The developer was not assigned the `cluster-admin` role.
+- TLS certificate verification remains enabled.
+- Both positive and negative authorization tests were performed.
+- Cluster-wide PersistentVolume management and namespace-wide Secret access are intentional lab requirements.
+- Production environments would require more restrictive storage permissions, admission controls and credential management.
+- The authorization tests verify selected direct API permissions and do not constitute a comprehensive privilege-escalation audit.
+
+### Evidence
+
+![Developer RBAC authorization verification](screenshots/03-developer-rbac.png)
+
+### Status
+
+Developer authentication, RBAC authorization and dedicated kubeconfig configuration are complete.
+
+All 30 authorization tests passed. The developer identity is ready for the subsequent application deployment workflow, subject to Helm and application integration verification.
