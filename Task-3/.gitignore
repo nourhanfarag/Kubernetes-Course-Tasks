@@ -1,0 +1,64 @@
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Private keys and certificate files
+*.key
+*.pem
+*.crt
+*.csr
+*.p12
+*.pfx
+
+# Kubernetes authentication files
+kubeconfig
+kubeconfig.yaml
+kubeconfig.yml
+*.kubeconfig
+.kube/
+
+# Private Kubernetes Secrets
+mysql-secret.yaml
+mysql-secret.yml
+*-secret.local.yaml
+*-secret.local.yml
+02-mysql-secret.yaml
+
+# Private Helm values
+values.local.yaml
+values.local.yml
+values.private.yaml
+values.private.yml
+values-secret.yaml
+values-secret.yml
+
+# Database backups and private directories
+backups/
+credentials/
+private/
+*.dump
+*.sql.gz
+*.bak
+*-backup.sql
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Generated Helm packages
+*.tgz
+
+# Logs and temporary files
+*.log
+*.tmp
