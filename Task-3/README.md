@@ -12,10 +12,10 @@ Work in progress.
 - [x] Environment preparation
 - [x] Docker image builds and smoke tests
 - [x] Image distribution across Minikube nodes
-- [ ] Client certificates and CSR
-- [ ] RBAC and developer kubeconfig
-- [ ] Configuration and persistent storage
-- [ ] MySQL replication workloads
+- [x] Client certificates and CSR
+- [x] RBAC and developer kubeconfig
+- [x] Configuration and persistent storage
+- [x] MySQL replication workloads
 - [ ] FastAPI workloads and networking
 - [ ] Helm deployment
 - [ ] Integration testing
@@ -432,3 +432,107 @@ Configuration and persistent storage preparation is complete.
 The existing Task 2 application and database storage were not modified during this phase. The database backup restoration test remains pending and must be completed before destructive migration.
 
 The prepared manifests will be integrated into the Helm chart during the deployment phase.
+
+## MySQL Workload Architecture — Source and Read Replicas
+
+The MySQL workload architecture separates database write operations from read operations using one writable source and two read replicas.
+
+All MySQL instances use the instructor-provided `webapp-mysql:task3` container image. Their behavior is configured at runtime through environment variables.
+
+### Workload Configuration
+
+| Component | Resource Type | Replicas | Responsibility |
+|---|---|---:|---|
+| mysql-write | Deployment | 1 | Writable MySQL source |
+| mysql-write | ClusterIP Service | — | Routes connections to the source |
+| mysql-read | Deployment | 2 | MySQL read replicas |
+| mysql-read | ClusterIP Service | — | Routes connections to ready read replicas |
+
+Both Services expose TCP port 3306 within the `webapp-stack` namespace.
+
+The source Deployment uses the Recreate update strategy to avoid overlapping source instances during normal Deployment updates. The replica Deployment uses the default RollingUpdate strategy.
+
+### Prepared Manifests
+
+| File | Responsibility |
+|---|---|
+| `manifests/05-mysql-write-deployment.yaml` | MySQL source workload |
+| `manifests/06-mysql-write-service.yaml` | Source Service discovery |
+| `manifests/07-mysql-read-deployment.yaml` | MySQL replica workloads |
+| `manifests/08-mysql-read-service.yaml` | Read replica Service discovery |
+
+### Replication Configuration
+
+The instructor-provided MySQL configuration enables GTID-based replication, binary logging and GTID consistency enforcement.
+
+The source initializes the application database, application account, replication account and initial schema.
+
+The read replicas connect to the source through the `mysql-write` Service using GTID auto-positioning. Replication credentials are referenced from the Kubernetes Secret rather than embedded directly in the workload manifests.
+
+Each replica uses the Kubernetes Downward API to obtain its Pod name and IP address. The initialization script uses the Pod IP to calculate a replication server ID.
+
+The replica initialization process enables `super_read_only` to restrict direct client writes.
+
+### Read/Write Traffic Separation
+
+| Operation | Application configuration | Service | Backend |
+|---|---|---|---|
+| Write | MYSQL_WRITE_HOST | mysql-write | MySQL source |
+| Read | MYSQL_READ_HOST | mysql-read | MySQL read replicas |
+
+Service selectors distinguish database roles using the `app: mysql` label combined with either `role: write` or `role: read`.
+
+Kubernetes Services route TCP connections. SQL operation selection is handled by the application, while database write restrictions are enforced by MySQL.
+
+### Persistent Storage
+
+All three MySQL instances reference the same `mysql-pvc` PersistentVolumeClaim, which is associated with the `mysql-pv` PersistentVolume.
+
+The PersistentVolume uses local hostPath storage on `minikube-m02`.
+
+Database files are isolated using separate volume subdirectories:
+
+- Source: `write/`
+- Read replicas: `read/$(POD_NAME)`
+
+The source uses a static `subPath`, while read replicas use `subPathExpr` to generate independent directories from their Pod names.
+
+### Configuration Validation
+
+All four MySQL workload manifests passed Kubernetes server-side dry-run validation using the restricted developer kubeconfig.
+
+| Validation | Result |
+|---|---|
+| MySQL source Deployment API validation | Passed |
+| MySQL write Service configuration | 8/8 |
+| MySQL replica Deployment configuration | 22/22 |
+| MySQL read Service configuration | 12/12 |
+| MySQL architecture integration | 18/18 |
+| Total Phase 6 automated configuration checks | 60/60 |
+
+Integration validation confirmed consistent namespaces, workload roles, replica counts, container images, replication credential references, Service selectors, application hostnames, PVC references and storage isolation.
+
+The validation scripts were executed locally using the system Python interpreter and PyYAML. Actual credentials were not exposed by the validation scripts.
+
+### Engineering Decisions and Limitations
+
+This architecture follows the assignment requirements and is intended for a local Kubernetes learning environment.
+
+- All database instances depend on one worker node and its local storage.
+- Automatic source promotion and database failover are not implemented.
+- Asynchronous replication can introduce stale reads.
+- Basic MySQL health probes do not verify replication thread health.
+- Deployment-based replica replacement can leave unused storage directories.
+- Replica initialization depends on the availability of required source transaction history.
+- Node memory capacity must be reassessed before deployment.
+- Encrypted replication transport and explicit workload resource limits are not configured.
+
+### Deployment Status
+
+The MySQL workload manifests have been prepared and validated but have not been applied to the cluster.
+
+The existing Task 2 application and database remain preserved.
+
+Task 3 application resources will be packaged and deployed through Helm in a later phase. Actual replication health, read-only behavior, storage initialization and application connectivity will be verified after deployment.
+
+The Task 2 database backup restoration test remains pending before destructive migration activities.
