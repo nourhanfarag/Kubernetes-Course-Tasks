@@ -16,7 +16,7 @@ Work in progress.
 - [x] RBAC and developer kubeconfig
 - [x] Configuration and persistent storage
 - [x] MySQL replication workloads
-- [ ] FastAPI workloads and networking
+- [x] FastAPI workloads and networking
 - [ ] Helm deployment
 - [ ] Integration testing
 - [ ] Final documentation
@@ -536,3 +536,125 @@ The existing Task 2 application and database remain preserved.
 Task 3 application resources will be packaged and deployed through Helm in a later phase. Actual replication health, read-only behavior, storage initialization and application connectivity will be verified after deployment.
 
 The Task 2 database backup restoration test remains pending before destructive migration activities.
+
+## FastAPI Application Workloads and Network Security
+
+### Overview
+
+The application layer extends the Task 2 FastAPI workload to support the Task 3 MySQL source and read replica architecture.
+
+The application is designed to run with two FastAPI replicas using the `webapp-api:task3` image. Database read and write operations are routed through independent MySQL Services.
+
+### Application and Networking Manifests
+
+| Manifest | Responsibility |
+|---|---|
+| `09-webapp-deployment.yaml` | Defines two FastAPI replicas and their configuration dependencies. |
+| `10-webapp-service.yaml` | Provides a stable ClusterIP endpoint on port 80, forwarding traffic to container port 8000. |
+| `11-webapp-ingress.yaml` | Defines HTTP routing through the NGINX Ingress controller. |
+| `12-mysql-networkpolicy.yaml` | Restricts incoming MySQL connections to permitted application and database workloads. |
+
+### Application Configuration
+
+The FastAPI Deployment receives non-sensitive configuration from the `webapp-config` ConfigMap and database credentials from the `mysql-secret` Secret.
+
+The application uses the following database endpoints:
+
+- `MYSQL_WRITE_HOST=mysql-write`
+- `MYSQL_READ_HOST=mysql-read`
+- `MYSQL_PORT=3306`
+
+Write operations are directed to the MySQL source, while read operations are directed to the read replica Service.
+
+The legacy `MYSQL_HOST` configuration has been removed.
+
+### HTTP Traffic Routing
+
+The intended application request path is:
+
+```text
+Browser / HTTP Client
+        |
+NGINX Ingress Controller
+        |
+webapp-ingress
+        |
+webapp-api Service (80)
+        |
+FastAPI Pods (8000)
+        |
+        +-- Write requests --> mysql-write:3306
+        |
+        +-- Read requests ---> mysql-read:3306
+```
+
+The application Service and Ingress configurations are reused from Task 2 because their existing routing contracts remain compatible with the Task 3 application.
+
+The FastAPI Deployment uses HTTP readiness and liveness probes against the `/health` endpoint.
+
+### MySQL Network Security
+
+The `mysql-allow-app` NetworkPolicy selects all MySQL Pods in the `webapp-stack` namespace using the `app: mysql` label.
+
+The policy permits incoming TCP connections on port 3306 from:
+
+- FastAPI Pods labeled `app: webapp-api`.
+- MySQL Pods labeled `app: mysql`, allowing replication connections.
+
+Both permitted source selectors are restricted to the policy's namespace.
+
+The policy introduces ingress isolation only. It does not introduce egress restrictions or select FastAPI Pods.
+
+Calico provides the cluster's NetworkPolicy enforcement capability.
+
+### Configuration Validation
+
+All four application and networking manifests successfully passed server-side dry-run validation using the restricted `dev-user` identity.
+
+The following static configuration checks were completed:
+
+| Validation | Result |
+|---|---|
+| FastAPI Deployment | 24/24 passed |
+| FastAPI Service | 12/12 passed |
+| Ingress | 15/15 passed |
+| MySQL NetworkPolicy | 22/22 passed |
+| Complete architecture integration | 24/24 passed |
+| **Total** | **97/97 passed** |
+
+The architecture integration validation covered all 12 application manifests, including:
+
+- Resource identities and namespace consistency.
+- Workload replica counts and container images.
+- ConfigMap and Secret references.
+- Application read and write routing.
+- Service selectors and container port mappings.
+- MySQL replication source configuration.
+- PersistentVolume and PersistentVolumeClaim relationships.
+- Independent database storage directories.
+- NetworkPolicy compatibility with application and replication traffic.
+
+Across Phases 5–7, a cumulative total of 177 static configuration checks passed, with some overlapping validation coverage.
+
+### Engineering Decisions and Limitations
+
+- The application uses the existing Task 2 Service and Ingress routing configurations.
+- FastAPI uses the default RollingUpdate Deployment strategy.
+- MySQL protection is implemented using a single ingress NetworkPolicy.
+- MySQL-to-MySQL connectivity is permitted to support replication.
+- The policy uses label-based workload selection and does not provide authenticated workload identity.
+- Egress isolation and transport encryption are outside the current assignment scope.
+- The application health endpoint does not independently verify database availability.
+- Static validation does not establish actual application availability, replication health or NetworkPolicy enforcement.
+
+### Deployment Status
+
+All 12 application manifests have been prepared and statically validated.
+
+No Task 3 application manifests have been manually applied to the cluster. The existing Task 2 workloads remain preserved.
+
+The next phase will package the application resources into a Helm chart, validate the rendered templates and prepare the environment for controlled deployment.
+
+Actual MySQL replication, application read/write operations, persistent storage behavior, NetworkPolicy enforcement and Helm lifecycle operations remain subject to runtime verification.
+
+The Task 2 database backup restoration test and node memory assessment must be completed before destructive cleanup and Task 3 deployment.
