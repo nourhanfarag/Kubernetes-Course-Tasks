@@ -1,0 +1,47 @@
+
+# Operating system files
+.DS_Store
+
+# Version control files
+.git/
+.gitignore
+.bzr/
+.bzrignore
+.hg/
+.hgignore
+.svn/
+
+# Editor and IDE files
+.project
+.idea/
+*.tmproj
+.vscode/
+*.swp
+
+# Temporary and backup files
+*.bak
+*.tmp
+*.orig
+*~
+*.sql
+backups/
+
+# Private credentials and configuration
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.crt
+*.csr
+*.kubeconfig
+kubeconfig
+kubeconfig.yaml
+values-private.yaml
+values-local.yaml
+secrets/
+
+# Generated packages and local output
+*.tgz
+rendered/
+screenshots/

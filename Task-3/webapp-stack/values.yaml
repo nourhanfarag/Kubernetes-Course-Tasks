@@ -1,0 +1,48 @@
+
+# Default values for the Task 3 webapp-stack Helm chart.
+
+# FastAPI application
+webapp:
+  replicaCount: 2
+
+  image:
+    repository: webapp-api
+    tag: task3
+    pullPolicy: IfNotPresent
+
+# MySQL source and read replicas
+mysql:
+  image:
+    repository: webapp-mysql
+    tag: task3
+    pullPolicy: IfNotPresent
+
+  write:
+    replicaCount: 1
+
+  read:
+    replicaCount: 2
+
+  replication:
+    user: repl
+
+# Application configuration
+config:
+  appTitle: "hello in MLOPS MENA COMMUNITY"
+  appEnv: "dev"
+  mysqlWriteHost: "mysql-write"
+  mysqlReadHost: "mysql-read"
+  mysqlPort: "3306"
+  mysqlDatabase: "webapp"
+
+# Persistent storage
+storage:
+  size: 2Gi
+
+# Credentials must be supplied through a private values file.
+# Never commit actual credentials to this file.
+secrets:
+  rootPassword: ""
+  appUser: ""
+  appPassword: ""
+  replicationPassword: ""

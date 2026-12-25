@@ -658,3 +658,75 @@ The next phase will package the application resources into a Helm chart, validat
 Actual MySQL replication, application read/write operations, persistent storage behavior, NetworkPolicy enforcement and Helm lifecycle operations remain subject to runtime verification.
 
 The Task 2 database backup restoration test and node memory assessment must be completed before destructive cleanup and Task 3 deployment.
+
+## Helm Chart Implementation and Validation
+
+The Task 3 Kubernetes manifests were converted into a configurable Helm application chart located at `Task-3/webapp-stack/`.
+
+### Chart configuration
+
+| Property | Value |
+|---|---|
+| Chart name | `webapp-stack` |
+| Chart API version | `v2` |
+| Chart version | `0.1.0` |
+| Application version | `task3` |
+| Intended release | `webapp` |
+| Intended namespace | `webapp-stack` |
+| Kubernetes templates | 12 |
+
+The chart parameterizes application and database image repositories, image tags, pull policies, replica counts, application configuration, replication username and storage capacity.
+
+The original Kubernetes manifests are retained as the reference implementation.
+
+### Default workload topology
+
+- FastAPI: two replicas using `webapp-api:task3`.
+- MySQL write source: one replica using `webapp-mysql:task3`.
+- MySQL read replicas: two replicas using `webapp-mysql:task3`.
+- Persistent storage: 2Gi PV and PVC.
+- Database networking: separate read and write Services with TCP port 3306.
+- Application networking: ClusterIP Service and NGINX Ingress.
+- Network security: ingress NetworkPolicy protecting MySQL workloads.
+
+### Credential management
+
+Public chart values contain empty credential fields. Actual database credentials are supplied through a private values file maintained outside the repository with file permissions `600`.
+
+The Secret template requires all four credentials before successful normal rendering. A template guard rejects unsupported integer source replica counts.
+
+Rendered manifests containing actual credentials are also maintained outside the repository with restricted permissions.
+
+No actual credentials are committed to Git.
+
+### Validation results
+
+| Validation | Result |
+|---|---|
+| Helm structure validation | 25/25 passed |
+| Preliminary rendering tests | 2/2 passed |
+| Helm lint | Passed |
+| Rendered resource semantic validation | 35/35 passed |
+| Configuration override and negative tests | 18/18 passed |
+| Kubernetes server-side dry run | 12 resources accepted |
+
+The semantic validation compared all 11 non-Secret rendered resources with their original Kubernetes manifests. The rendered Secret was independently validated against the original private credential configuration.
+
+Configuration override tests verified replica counts, image repositories, image tags, pull policies, storage capacity, release namespace, application environment and replication username.
+
+Negative tests verified rejection of missing credentials and unsupported integer MySQL source replica counts.
+
+All server-side validation was performed using the restricted developer identity.
+
+### Engineering decisions and limitations
+
+- The original manifests remain unchanged.
+- Resource names, selectors, storage paths and network restrictions are preserved.
+- The chart supports one MySQL write source rather than a multi-primary architecture.
+- Private Helm values and Helm release metadata may contain sensitive information; this lab does not implement production-grade external secret management.
+- Successful rendering and server-side validation do not guarantee runtime application health.
+- Storage and namespace overrides are rendering capabilities and do not guarantee safe migration of existing resources.
+- Existing Task 2 resources must be removed through controlled cleanup before installing the Helm release.
+- A fresh database backup is required before deleting the original Task 2 database storage.
+
+No Task 3 Helm release has been installed at this stage. Existing Task 2 workloads and storage remain preserved.
