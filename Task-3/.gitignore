@@ -62,3 +62,6 @@ Thumbs.db
 # Logs and temporary files
 *.log
 *.tmp
+
+# Helm Secret template contains references, not credentials.
+!/webapp-stack/templates/02-mysql-secret.yaml
