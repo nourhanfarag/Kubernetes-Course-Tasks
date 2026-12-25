@@ -65,3 +65,10 @@ Thumbs.db
 
 # Helm Secret template contains references, not credentials.
 !/webapp-stack/templates/02-mysql-secret.yaml
+
+# Additional protection for private Helm artifacts
+values-private.yaml
+values-private.yml
+values-local.yaml
+values-local.yml
+rendered-private.yaml
